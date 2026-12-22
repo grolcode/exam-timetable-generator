@@ -37,6 +37,32 @@ def exam_dates(start, count):
     return days
 
 
+def space_out(graph, slots):
+    """Give each colour group a session so no student has two exams in a day."""
+    sessions = {}
+    for colour in sorted(set(slots.values())):
+        group = [c for c in slots if slots[c] == colour]
+        busy_days = {sessions[n] // len(TIMES) for c in group
+                     for n in graph[c] if n in sessions}
+        used = set(sessions.values())
+        number = 0
+        while number in used or number // len(TIMES) in busy_days:
+            number += 1
+        for course in group:
+            sessions[course] = number
+    return {course: number + 1 for course, number in sessions.items()}
+
+
+def same_day_students(path, slots):
+    """Count students who have more than one exam on the same day."""
+    exams = {}
+    with open(path, newline="") as f:
+        for row in csv.DictReader(f):
+            exams.setdefault(row["student_id"].strip(), set()).add(row["course"].strip())
+    return sum(len({(slots[c] - 1) // len(TIMES) for c in courses}) < len(courses)
+               for courses in exams.values())
+
+
 def make_rows(slots, sizes, start):
     details = load_details()
     days = exam_dates(start, (max(slots.values()) + 1) // len(TIMES))
@@ -86,6 +112,7 @@ PAGE = """
 {% if error %}<p style="color:red">{{ error }}</p>{% endif %}
 {% if rows %}
 <p>Exam sessions: {{ sessions }} | Clashes: {{ clashes }}</p>
+<p>Students with two exams in one day: {{ before }} before spacing, <b>{{ after }} now</b></p>
 <div class="wrap"><table>
   <tr><th>Day</th><th>Date</th><th>Time</th><th>Venue</th><th>Course code</th>
       <th>Course name</th><th>Programme code</th><th>Class size</th><th>Lecturer</th></tr>
@@ -102,6 +129,7 @@ PAGE = """
 @app.route("/", methods=["GET", "POST"])
 def home():
     rows, sessions, clashes, error = [], 0, 0, None
+    before, after = 0, 0
     start = request.form.get("start", "2026-12-08")
     if request.method == "POST":
         with tempfile.TemporaryDirectory() as folder:
@@ -110,8 +138,11 @@ def home():
             try:
                 graph = build_graph(path)
                 if graph:
-                    slots = colour_graph(graph)
-                    sessions = max(slots.values())
+                    basic = colour_graph(graph)
+                    slots = space_out(graph, basic)
+                    before = same_day_students(path, basic)
+                    after = same_day_students(path, slots)
+                    sessions = len(set(slots.values()))
                     clashes = count_clashes(graph, slots)
                     rows = make_rows(slots, class_sizes(path), date.fromisoformat(start))
                 else:
@@ -119,7 +150,8 @@ def home():
             except (KeyError, AttributeError, ValueError):
                 error = "Could not read the file. Check the column names and date."
     return render_template_string(PAGE, rows=rows, sessions=sessions,
-                                  clashes=clashes, error=error, start=start)
+                                  clashes=clashes, error=error, start=start,
+                                  before=before, after=after)
 
 
 if __name__ == "__main__":
