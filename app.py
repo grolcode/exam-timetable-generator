@@ -146,8 +146,8 @@ PAGE = """
   <button type="button" onclick="window.print()">Save as PDF</button>
 </p>
 <div class="wrap"><table>
-  <tr><th>Day</th><th>Date</th><th>Time</th><th>Venue</th><th>Course code</th>
-      <th>Course name</th><th>Programme code</th><th>Class size</th><th>Lecturer</th></tr>
+  <tr><th>Day</th><th>Date</th><th>Time</th><th>Venue</th><th>Course code</th><th>Course name</th>
+      <th>Programme code</th><th>Class size</th><th>Lecturer</th></tr>
   {% for r in rows %}
   <tr><td>{{ r.day }}</td><td>{{ r.date }}</td><td>{{ r.time }}</td><td>{{ r.venue }}</td>
       <td class="code">{{ r.code }}</td><td>{{ r.name }}</td><td class="prog">{{ r.programme }}</td>
