@@ -1,4 +1,6 @@
+import base64
 import csv
+import io
 import os
 import tempfile
 from datetime import date, timedelta
@@ -90,6 +92,19 @@ def make_rows(slots, sizes, start):
     return rows
 
 
+def csv_link(rows):
+    """Pack the timetable into a downloadable link (nothing saved on the server)."""
+    if not rows:
+        return ""
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(["Day", "Date", "Time", "Venue", "Course code", "Course name",
+                     "Programme code", "Class size", "Lecturer"])
+    writer.writerows(r.values() for r in rows)
+    data = base64.b64encode(out.getvalue().encode("utf-8-sig")).decode()
+    return "data:text/csv;base64," + data
+
+
 PAGE = """
 <!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -106,6 +121,14 @@ PAGE = """
   .prog { font-size: 12px; color: #6b7280; }
   .size { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0;
           border-radius: 20px; padding: 4px 10px; font-weight: bold; }
+  .btn { background: #155dfc; color: white; border-radius: 6px; padding: 9px 18px;
+         text-decoration: none; font-size: 13px; display: inline-block; }
+  @media print {
+    @page { size: A4 landscape; margin: 10mm; }
+    body { padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    form, .noprint, h1 + p { display: none; }
+    th, td { padding: 6px; font-size: 10px; }
+  }
 </style>
 <h1>Exam Timetable Generator</h1>
 <p>Upload a CSV with the columns <b>student_id,course</b>.</p>
@@ -118,6 +141,10 @@ PAGE = """
 {% if rows %}
 <p>Exam sessions: {{ sessions }} | Clashes: {{ clashes }}</p>
 <p>Students with two exams in one day: {{ before }} before spacing, <b>{{ after }} now</b></p>
+<p class="noprint">
+  <a class="btn" href="{{ link }}" download="exam_timetable.csv">Download CSV (Excel)</a>
+  <button type="button" onclick="window.print()">Save as PDF</button>
+</p>
 <div class="wrap"><table>
   <tr><th>Day</th><th>Date</th><th>Time</th><th>Venue</th><th>Course code</th>
       <th>Course name</th><th>Programme code</th><th>Class size</th><th>Lecturer</th></tr>
@@ -156,7 +183,7 @@ def home():
                 error = "Could not read the file. Check the column names and date."
     return render_template_string(PAGE, rows=rows, sessions=sessions,
                                   clashes=clashes, error=error, start=start,
-                                  before=before, after=after)
+                                  before=before, after=after, link=csv_link(rows))
 
 
 if __name__ == "__main__":
