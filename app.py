@@ -10,7 +10,7 @@ from timetable import build_graph, colour_graph, count_clashes
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024  # 1 MB upload limit
 BASE = os.path.dirname(os.path.abspath(__file__))
-TIMES = ["1pm - 4pm", "5pm - 8pm"]
+TIMES = ["9am - 12pm", "1pm - 4pm", "5pm - 8pm"]
 VENUES = [("GB 203", 40), ("MAMPHEY HALL", 80), ("GB 301", 90)]  # smallest first
 
 
@@ -40,14 +40,19 @@ def exam_dates(start, count):
 def space_out(graph, slots):
     """Give each colour group a session so no student has two exams in a day."""
     sessions = {}
-    for colour in sorted(set(slots.values())):
+    for turn, colour in enumerate(sorted(set(slots.values()))):
         group = [c for c in slots if slots[c] == colour]
         busy_days = {sessions[n] // len(TIMES) for c in group
                      for n in graph[c] if n in sessions}
         used = set(sessions.values())
-        number = 0
-        while number in used or number // len(TIMES) in busy_days:
-            number += 1
+        # Rotate the preferred time: morning, afternoon, evening
+        order = [(turn + i) % len(TIMES) for i in range(len(TIMES))]
+        day, number = 0, None
+        while number is None:
+            if day not in busy_days:
+                number = next((day * len(TIMES) + t for t in order
+                               if day * len(TIMES) + t not in used), None)
+            day += 1
         for course in group:
             sessions[course] = number
     return {course: number + 1 for course, number in sessions.items()}
@@ -65,7 +70,7 @@ def same_day_students(path, slots):
 
 def make_rows(slots, sizes, start):
     details = load_details()
-    days = exam_dates(start, (max(slots.values()) + 1) // len(TIMES))
+    days = exam_dates(start, (max(slots.values()) - 1) // len(TIMES) + 1)
     rows, taken = [], set()
     # Largest classes get rooms first within each slot
     for course in sorted(slots, key=lambda c: (slots[c], -sizes[c], c)):
